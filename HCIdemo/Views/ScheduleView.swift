@@ -791,7 +791,10 @@ private struct DirectionView: View {
     let onBack: () -> Void
 
     @State private var selectedTab = 0
+    @State private var imageScales: [CGFloat] = [1, 1, 1]
+    @GestureState private var imageGestureScale: CGFloat = 1
     private let tabs = ["캠퍼스맵", "층별안내도", "구조도"]
+    private let imageNames = ["Images/캠퍼스맵", "Images/층별안내도", "Images/구조도"]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -806,17 +809,13 @@ private struct DirectionView: View {
                 .padding(.horizontal, 30)
                 .padding(.top, 16)
 
-            Spacer()
-                .frame(height: 68)
-
-            campusMap
-                .padding(.horizontal, 32)
+            mapPager
+                .padding(.top, 18)
 
             notice
                 .padding(.horizontal, 33)
-                .padding(.top, 18)
-
-            Spacer(minLength: 0)
+                .padding(.top, 12)
+                .padding(.bottom, 12)
         }
         .background(Color.white.ignoresSafeArea())
     }
@@ -865,48 +864,78 @@ private struct DirectionView: View {
     }
 
     private var tabControl: some View {
-        HStack(spacing: 0) {
+        Picker("", selection: $selectedTab) {
             ForEach(tabs.indices, id: \.self) { index in
-                Button {
-                    selectedTab = index
-                } label: {
-                    Text(tabs[index])
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color(hex: "222222"))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 24)
-                        .background(
-                            Capsule()
-                                .fill(selectedTab == index ? Color(hex: "DADADA") : Color.clear)
-                                .padding(.vertical, 3)
-                                .padding(.horizontal, 3)
-                        )
-                }
-                .buttonStyle(.plain)
+                Text(tabs[index])
+                    .tag(index)
             }
         }
-        .background(
-            Capsule()
-                .fill(Color(hex: "F0F0F0"))
-        )
+        .pickerStyle(.segmented)
     }
 
-    private var campusMap: some View {
-        ZStack {
-            LinearGradient(
-                colors: [Color(hex: "E9F4DF"), Color(hex: "FFF7E8"), Color(hex: "E5F7F9")],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-
-            CampusMapDrawing()
-                .padding(8)
+    private var mapPager: some View {
+        TabView(selection: $selectedTab) {
+            ForEach(tabs.indices, id: \.self) { index in
+                zoomableGuideImage(named: imageNames[index], index: index)
+                    .tag(index)
+            }
         }
-        .aspectRatio(1.34, contentMode: .fit)
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func zoomableGuideImage(named imageName: String, index: Int) -> some View {
+        ZStack {
+            Color.white
+
+            Image(imageName)
+                .resizable()
+                .scaledToFit()
+                .padding(8)
+                .scaleEffect(effectiveImageScale(for: index))
+        }
+        .clipped()
+        .contentShape(Rectangle())
+        .gesture(magnificationGesture(for: index))
+        .onTapGesture(count: 2) {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                imageScales[index] = 1
+            }
+        }
+        .onTapGesture {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                selectedTab = (index + 1) % tabs.count
+            }
+        }
         .overlay(
             Rectangle()
                 .stroke(Color.black, lineWidth: 1)
         )
+    }
+
+    private func effectiveImageScale(for index: Int) -> CGFloat {
+        let baseScale = imageScales.indices.contains(index) ? imageScales[index] : 1
+        let gestureScale = selectedTab == index ? imageGestureScale : 1
+
+        return clampedImageScale(baseScale * gestureScale)
+    }
+
+    private func magnificationGesture(for index: Int) -> some Gesture {
+        MagnificationGesture()
+            .updating($imageGestureScale) { value, state, _ in
+                state = value
+            }
+            .onEnded { value in
+                guard imageScales.indices.contains(index) else {
+                    return
+                }
+
+                imageScales[index] = clampedImageScale(imageScales[index] * value)
+            }
+    }
+
+    private func clampedImageScale(_ scale: CGFloat) -> CGFloat {
+        min(max(scale, 1), 3)
     }
 
     private var notice: some View {
@@ -915,7 +944,7 @@ private struct DirectionView: View {
                 .font(.system(size: 14))
                 .foregroundStyle(Color(hex: "777777"))
 
-            Text("지도를 확인하면서 체크표시를 눌러 따라가보세요.")
+            Text("이미지를 확대하거나 탭해서 다음 안내도를 확인하세요.")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Color(hex: "8A8A8A"))
                 .lineLimit(1)
@@ -950,79 +979,5 @@ private struct DirectionView: View {
         }
 
         return "\(building)관 \(floor)층 \(item.room)호"
-    }
-}
-
-private struct CampusMapDrawing: View {
-    var body: some View {
-        GeometryReader { geometry in
-            let width = geometry.size.width
-            let height = geometry.size.height
-
-            ZStack {
-                Path { path in
-                    path.move(to: CGPoint(x: width * 0.07, y: height * 0.76))
-                    path.addCurve(
-                        to: CGPoint(x: width * 0.94, y: height * 0.28),
-                        control1: CGPoint(x: width * 0.27, y: height * 0.55),
-                        control2: CGPoint(x: width * 0.61, y: height * 0.56)
-                    )
-                    path.move(to: CGPoint(x: width * 0.18, y: height * 0.28))
-                    path.addCurve(
-                        to: CGPoint(x: width * 0.82, y: height * 0.82),
-                        control1: CGPoint(x: width * 0.34, y: height * 0.38),
-                        control2: CGPoint(x: width * 0.59, y: height * 0.74)
-                    )
-                    path.move(to: CGPoint(x: width * 0.44, y: height * 0.12))
-                    path.addCurve(
-                        to: CGPoint(x: width * 0.50, y: height * 0.88),
-                        control1: CGPoint(x: width * 0.36, y: height * 0.37),
-                        control2: CGPoint(x: width * 0.60, y: height * 0.55)
-                    )
-                }
-                .stroke(Color.white.opacity(0.95), style: StrokeStyle(lineWidth: 9, lineCap: .round))
-
-                Group {
-                    mapBuilding(x: 0.18, y: 0.48, w: 0.13, h: 0.16, color: "D56B57")
-                    mapBuilding(x: 0.34, y: 0.35, w: 0.15, h: 0.12, color: "4FA7C8")
-                    mapBuilding(x: 0.56, y: 0.33, w: 0.15, h: 0.14, color: "C66758")
-                    mapBuilding(x: 0.72, y: 0.51, w: 0.13, h: 0.18, color: "7DB2D9")
-                    mapBuilding(x: 0.43, y: 0.65, w: 0.13, h: 0.16, color: "93B866")
-                    mapBuilding(x: 0.61, y: 0.70, w: 0.13, h: 0.12, color: "C58460")
-                }
-                .shadow(color: Color.black.opacity(0.12), radius: 2, x: 0, y: 1)
-
-                Circle()
-                    .fill(Color(hex: "D72DE6"))
-                    .frame(width: 20, height: 20)
-                    .overlay(
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.white)
-                    )
-                    .position(x: width * 0.20, y: height * 0.40)
-
-                RoundedRectangle(cornerRadius: 2)
-                    .stroke(Color(hex: "EF4F4F"), lineWidth: 2)
-                    .frame(width: width * 0.24, height: height * 0.17)
-                    .rotationEffect(.degrees(-8))
-                    .position(x: width * 0.67, y: height * 0.31)
-            }
-        }
-    }
-
-    private func mapBuilding(x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat, color: String) -> some View {
-        GeometryReader { geometry in
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(Color(hex: color))
-                .frame(width: geometry.size.width * w, height: geometry.size.height * h)
-                .overlay(
-                    Rectangle()
-                        .fill(Color.white.opacity(0.35))
-                        .frame(height: 6),
-                    alignment: .top
-                )
-                .position(x: geometry.size.width * x, y: geometry.size.height * y)
-        }
     }
 }

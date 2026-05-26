@@ -165,7 +165,7 @@ struct TimetableView: View {
                 height: blockHeight,
                 alignment: .topLeading
             )
-            .background(item.attendanceType == .online ? item.color.opacity(0.72) : item.color)
+            .background(item.attendanceType == .online ? Color(hex: "9E9E9E") : item.color)
             .offset(x: blockX, y: blockY)
     }
 
