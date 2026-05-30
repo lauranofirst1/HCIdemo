@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import ImageIO
 
 private struct ShortcutItem: Identifiable, Equatable {
     let id: UUID
@@ -76,12 +77,30 @@ struct ScheduleView: View {
             duration: 2.0
         ),
         .init(
+            title: "웹프로그래밍",
+            professor: "김은주",
+            room: "1226",
+            color: Color(hex: "A985E8"),
+            column: 0,
+            startHour: 15.0,
+            duration: 2.0
+        ),
+        .init(
             title: "통신네트워크\n시스템",
             room: "1102",
             color: Color(hex: "F37E78"),
             column: 2,
             startHour: 13.0,
             duration: 1.5
+        ),
+        .init(
+            title: "웹프로그래밍",
+            professor: "김은주",
+            room: "1226",
+            color: Color(hex: "A985E8"),
+            column: 2,
+            startHour: 15.0,
+            duration: 2.0
         ),
         .init(
             title: "운영체제",
@@ -412,7 +431,7 @@ struct ScheduleView: View {
             }
 
             HStack(spacing: 28) {
-                gradeInfo(title: "평균 학점", value: "3.94", total: "/ 4.5")
+                gradeInfo(title: "평균 학점", value: "4.50", total: "/ 4.5")
                 gradeInfo(title: "취득 학점", value: "114", total: "/ 130")
                 Spacer()
             }
@@ -791,10 +810,13 @@ private struct DirectionView: View {
     let onBack: () -> Void
 
     @State private var selectedTab = 0
-    @State private var imageScales: [CGFloat] = [1, 1, 1]
+    @State private var selectedFloor = 0
+    @State private var imageScales: [CGFloat] = [1, 1]
     @GestureState private var imageGestureScale: CGFloat = 1
-    private let tabs = ["캠퍼스맵", "층별안내도", "구조도"]
-    private let imageNames = ["Images/캠퍼스맵", "Images/층별안내도", "Images/구조도"]
+    private let tabs = ["캠퍼스맵", "구조도"]
+    private let imageNames = ["Images/캠퍼스맵", "Images/구조도"]
+    private let floorTabs = ["1층", "2층", "3층", "4층"]
+    private let floorImageNames = ["Images/1층", "Images/2층", "Images/3층", "Images/4층"]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -808,6 +830,12 @@ private struct DirectionView: View {
             tabControl
                 .padding(.horizontal, 30)
                 .padding(.top, 16)
+
+            if selectedTab == 1 {
+                floorControl
+                    .padding(.horizontal, 30)
+                    .padding(.top, 10)
+            }
 
             mapPager
                 .padding(.top, 18)
@@ -873,10 +901,34 @@ private struct DirectionView: View {
         .pickerStyle(.segmented)
     }
 
+    private var floorControl: some View {
+        HStack(spacing: 8) {
+            ForEach(floorTabs.indices, id: \.self) { index in
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        selectedFloor = index
+                        imageScales[1] = 1
+                    }
+                } label: {
+                    Text(floorTabs[index])
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(floorTextColor(for: index))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 30)
+                        .background(
+                            Capsule()
+                                .fill(floorButtonColor(for: index))
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
     private var mapPager: some View {
         TabView(selection: $selectedTab) {
             ForEach(tabs.indices, id: \.self) { index in
-                zoomableGuideImage(named: imageNames[index], index: index)
+                zoomableGuideImage(asset: guideAsset(for: index), index: index)
                     .tag(index)
             }
         }
@@ -884,15 +936,40 @@ private struct DirectionView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func zoomableGuideImage(named imageName: String, index: Int) -> some View {
+    private func guideAsset(for index: Int) -> GuideAsset {
+        if index == 0 {
+            return GuideAsset(name: imageNames[index], isAnimated: true)
+        }
+
+        if index == 1 {
+            if let animatedAssetName = animatedRouteAssetName(for: selectedFloor) {
+                return GuideAsset(name: animatedAssetName, isAnimated: true)
+            }
+
+            if floorImageNames.indices.contains(selectedFloor) {
+                return GuideAsset(name: floorImageNames[selectedFloor], isAnimated: false)
+            }
+        }
+
+        return GuideAsset(name: imageNames[index], isAnimated: false)
+    }
+
+    private func zoomableGuideImage(asset: GuideAsset, index: Int) -> some View {
         ZStack {
             Color.white
 
-            Image(imageName)
-                .resizable()
-                .scaledToFit()
-                .padding(8)
-                .scaleEffect(effectiveImageScale(for: index))
+            GeometryReader { geometry in
+                let imageWidth = max(geometry.size.width - 16, 0)
+                let imageHeight = max(geometry.size.height - 16, 0)
+
+                guideImageContent(asset: asset)
+                    .frame(width: imageWidth, height: imageHeight)
+                    .scaleEffect(effectiveImageScale(for: index))
+                    .position(
+                        x: geometry.size.width / 2,
+                        y: geometry.size.height / 2
+                    )
+            }
         }
         .clipped()
         .contentShape(Rectangle())
@@ -911,6 +988,17 @@ private struct DirectionView: View {
             Rectangle()
                 .stroke(Color.black, lineWidth: 1)
         )
+    }
+
+    @ViewBuilder
+    private func guideImageContent(asset: GuideAsset) -> some View {
+        if asset.isAnimated {
+            AnimatedGIFView(assetName: asset.name)
+        } else {
+            Image(asset.name)
+                .resizable()
+                .scaledToFit()
+        }
     }
 
     private func effectiveImageScale(for index: Int) -> CGFloat {
@@ -958,9 +1046,70 @@ private struct DirectionView: View {
         )
     }
 
+    private func floorTextColor(for index: Int) -> Color {
+        if selectedFloor == index || highlightedFloorIndices.contains(index) {
+            return .white
+        }
+
+        return Color(hex: "555555")
+    }
+
+    private func floorButtonColor(for index: Int) -> Color {
+        if highlightedFloorIndices.contains(index) {
+            return Color(hex: "D94A45")
+        }
+
+        if selectedFloor == index {
+            return .black
+        }
+
+        return Color(hex: "E7E7E7")
+    }
+
+    private func animatedRouteAssetName(for floorIndex: Int) -> String? {
+        if isHCICourse, floorIndex == 0 {
+            return "Images/HCI"
+        }
+
+        if isWebProgrammingCourse {
+            if floorIndex == 0 {
+                return "Images/1226호1층"
+            }
+
+            if floorIndex == 1 {
+                return "Images/1226호2층"
+            }
+        }
+
+        return nil
+    }
+
+    private var highlightedFloorIndices: Set<Int> {
+        if isHCICourse {
+            return [0]
+        }
+
+        if isWebProgrammingCourse {
+            return [0, 1]
+        }
+
+        return []
+    }
+
+    private var isHCICourse: Bool {
+        normalizedTitle == "HCI"
+    }
+
+    private var isWebProgrammingCourse: Bool {
+        normalizedTitle.contains("웹프로그래밍")
+    }
+
+    private var normalizedTitle: String {
+        item.title.replacingOccurrences(of: "\n", with: " ")
+    }
+
     private var shortTitle: String {
-        item.title
-            .replacingOccurrences(of: "\n", with: " ")
+        normalizedTitle
             .split(separator: " ")
             .first
             .map(String.init) ?? item.title
@@ -979,5 +1128,88 @@ private struct DirectionView: View {
         }
 
         return "\(building)관 \(floor)층 \(item.room)호"
+    }
+}
+
+private struct GuideAsset {
+    let name: String
+    let isAnimated: Bool
+}
+
+private struct AnimatedGIFView: UIViewRepresentable {
+    let assetName: String
+
+    func makeUIView(context: Context) -> UIView {
+        let containerView = UIView()
+        containerView.clipsToBounds = true
+
+        let imageView = UIImageView()
+        imageView.contentMode = .scaleAspectFit
+        imageView.clipsToBounds = true
+        imageView.image = animatedImage()
+        imageView.startAnimating()
+        imageView.translatesAutoresizingMaskIntoConstraints = false
+
+        containerView.addSubview(imageView)
+        NSLayoutConstraint.activate([
+            imageView.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
+            imageView.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
+            imageView.topAnchor.constraint(equalTo: containerView.topAnchor),
+            imageView.bottomAnchor.constraint(equalTo: containerView.bottomAnchor)
+        ])
+
+        return containerView
+    }
+
+    func updateUIView(_ containerView: UIView, context: Context) {
+        guard let imageView = containerView.subviews.first as? UIImageView else {
+            return
+        }
+
+        imageView.image = animatedImage()
+        imageView.startAnimating()
+    }
+
+    private func animatedImage() -> UIImage? {
+        guard
+            let dataAsset = NSDataAsset(name: assetName),
+            let source = CGImageSourceCreateWithData(dataAsset.data as CFData, nil)
+        else {
+            return UIImage(named: assetName)
+        }
+
+        let frameCount = CGImageSourceGetCount(source)
+        var images: [UIImage] = []
+        var duration: TimeInterval = 0
+
+        for index in 0..<frameCount {
+            guard let cgImage = CGImageSourceCreateImageAtIndex(source, index, nil) else {
+                continue
+            }
+
+            images.append(UIImage(cgImage: cgImage))
+            duration += frameDuration(at: index, source: source)
+        }
+
+        guard images.count > 1 else {
+            return images.first
+        }
+
+        return UIImage.animatedImage(with: images, duration: duration)
+    }
+
+    private func frameDuration(at index: Int, source: CGImageSource) -> TimeInterval {
+        let defaultDuration = 0.1
+        guard
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
+            let gifProperties = properties[kCGImagePropertyGIFDictionary] as? [CFString: Any]
+        else {
+            return defaultDuration
+        }
+
+        let unclampedDelay = gifProperties[kCGImagePropertyGIFUnclampedDelayTime] as? TimeInterval
+        let delay = unclampedDelay ?? gifProperties[kCGImagePropertyGIFDelayTime] as? TimeInterval
+
+        return max(delay ?? defaultDuration, 0.02)
     }
 }
